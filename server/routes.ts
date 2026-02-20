@@ -16,10 +16,9 @@ function shouldRefreshCache(cached: CachedRates | undefined): boolean {
   const now = new Date();
   const fetchedAt = new Date(cached.fetchedAt);
 
-  const today1AM = new Date(now);
-  today1AM.setHours(1, 0, 0, 0);
+  const todayMidnightGMT = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
 
-  if (now >= today1AM && fetchedAt < today1AM) {
+  if (now >= todayMidnightGMT && fetchedAt < todayMidnightGMT) {
     return true;
   }
 
@@ -56,7 +55,7 @@ async function fetchRates(base: string, forceRefresh: boolean = false): Promise<
   const result: CachedRates = {
     base,
     rates: filteredRates,
-    lastUpdated: data.time_last_update_utc || new Date().toISOString(),
+    lastUpdated: new Date().toISOString(),
     fetchedAt: Date.now(),
   };
 

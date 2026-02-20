@@ -17,7 +17,7 @@ interface ConverterProps {
 
 export default function Converter({ initialMain, initialSecondaries, onReset }: ConverterProps) {
   const [mainCurrency, setMainCurrency] = useState<CurrencyCode>(initialMain);
-  const [secondaries, setSecondaries] = useState<CurrencyCode[]>(initialSecondaries);
+  const [secondaries, setSecondaries] = useState<CurrencyCode[]>([...initialSecondaries].sort());
   const [amount, setAmount] = useState<string>("1");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -65,9 +65,11 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
     const oldMain = mainCurrency;
 
     setMainCurrency(secondaryCode);
-    setSecondaries((prev) =>
-      prev.map((c) => (c === secondaryCode ? oldMain : c))
-    );
+    setSecondaries((prev) => {
+      const updated = prev.filter((c) => c !== secondaryCode);
+      updated.push(oldMain);
+      return updated.sort();
+    });
 
     if (convertedAmount > 0) {
       const formatted = convertedAmount.toFixed(2);
