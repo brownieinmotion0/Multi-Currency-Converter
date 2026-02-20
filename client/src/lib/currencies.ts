@@ -17,9 +17,6 @@ export function getCurrencyInfo(code: CurrencyCode): CurrencyInfo {
 
 export function formatAmount(amount: number, code: CurrencyCode): string {
   const info = getCurrencyInfo(code);
-  if (code === "JPY") {
-    return `${info.symbol} ${Math.round(amount).toLocaleString()}`;
-  }
   return `${info.symbol} ${amount.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

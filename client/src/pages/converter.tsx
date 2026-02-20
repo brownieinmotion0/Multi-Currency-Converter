@@ -1,15 +1,10 @@
 import { useState, useCallback } from "react";
 import type { CurrencyCode, ExchangeRates } from "@shared/schema";
-import { CURRENCIES, getCurrencyInfo, formatAmount } from "@/lib/currencies";
+import { getCurrencyInfo, formatAmount } from "@/lib/currencies";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
-import { Minus, Plus, ArrowLeftRight, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, RefreshCw } from "lucide-react";
 
 interface ConverterProps {
   initialMain: CurrencyCode;
@@ -20,7 +15,6 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
   const [mainCurrency, setMainCurrency] = useState<CurrencyCode>(initialMain);
   const [secondaries, setSecondaries] = useState<CurrencyCode[]>(initialSecondaries);
   const [amount, setAmount] = useState<string>("1");
-  const [addPopoverOpen, setAddPopoverOpen] = useState(false);
 
   const { data: rates, isLoading, error } = useQuery<ExchangeRates>({
     queryKey: ["/api/rates", mainCurrency],
@@ -60,27 +54,11 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
     );
 
     if (convertedAmount > 0) {
-      const formatted = secondaryCode === "JPY"
-        ? Math.round(convertedAmount).toString()
-        : convertedAmount.toFixed(2);
+      const formatted = convertedAmount.toFixed(2);
       setAmount(formatted || "0");
     }
   };
 
-  const handleRemove = (code: CurrencyCode) => {
-    setSecondaries((prev) => prev.filter((c) => c !== code));
-  };
-
-  const handleAdd = (code: CurrencyCode) => {
-    setSecondaries((prev) => [...prev, code]);
-    setAddPopoverOpen(false);
-  };
-
-  const usedCurrencies = [mainCurrency, ...secondaries];
-  const availableCurrencies = CURRENCIES.filter(
-    (c) => !usedCurrencies.includes(c.code)
-  );
-  const canAddMore = availableCurrencies.length > 0;
   const mainInfo = getCurrencyInfo(mainCurrency);
 
   return (
@@ -152,32 +130,19 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.8 }}
                     transition={{ duration: 0.25 }}
-                    className="flex flex-col items-center group"
+                    className="flex flex-col items-center"
                   >
-                    <div className="relative">
-                      <button
-                        data-testid={`button-remove-${code}`}
-                        className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-foreground text-background flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemove(code);
-                        }}
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-
-                      <button
-                        data-testid={`bubble-secondary-${code}`}
-                        className="w-24 h-24 rounded-full border-2 border-border bg-background flex flex-col items-center justify-center cursor-pointer transition-all duration-200 hover-elevate active-elevate-2"
-                        onClick={() => handleSwap(code)}
-                        title={`Make ${code} the main currency`}
-                      >
-                        <span className="text-3xl leading-none mb-1">{info.flag}</span>
-                        <span className="text-xs font-bold text-foreground tracking-wider">
-                          {code}
-                        </span>
-                      </button>
-                    </div>
+                    <button
+                      data-testid={`bubble-secondary-${code}`}
+                      className="w-24 h-24 rounded-full border-2 border-border bg-background flex flex-col items-center justify-center cursor-pointer transition-all duration-200 hover-elevate active-elevate-2"
+                      onClick={() => handleSwap(code)}
+                      title={`Make ${code} the main currency`}
+                    >
+                      <span className="text-3xl leading-none mb-1">{info.flag}</span>
+                      <span className="text-xs font-bold text-foreground tracking-wider">
+                        {code}
+                      </span>
+                    </button>
 
                     <div className="mt-2 text-center min-w-[90px]">
                       {isLoading ? (
@@ -197,46 +162,6 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
                   </motion.div>
                 );
               })}
-
-              {canAddMore && (
-                <motion.div
-                  layout
-                  key="add-button"
-                  className="flex flex-col items-center"
-                >
-                  <Popover open={addPopoverOpen} onOpenChange={setAddPopoverOpen}>
-                    <PopoverTrigger asChild>
-                      <button
-                        data-testid="button-add-currency"
-                        className="w-24 h-24 rounded-full border-2 border-dashed border-muted-foreground/30 bg-muted/20 flex items-center justify-center cursor-pointer transition-all duration-200 hover-elevate"
-                      >
-                        <Plus className="w-5 h-5 text-muted-foreground/50" />
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-48 p-2" align="center">
-                      <div className="space-y-0.5">
-                        {availableCurrencies.map((currency) => (
-                          <button
-                            key={currency.code}
-                            data-testid={`button-add-${currency.code}`}
-                            className="flex items-center gap-2 w-full px-3 py-2 rounded-md text-sm text-foreground transition-colors cursor-pointer hover-elevate"
-                            onClick={() => handleAdd(currency.code)}
-                          >
-                            <span className="text-lg">{currency.flag}</span>
-                            <span className="font-medium">{currency.code}</span>
-                            <span className="text-muted-foreground text-xs ml-auto">
-                              {currency.name}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                  <div className="mt-2 text-center min-w-[90px]">
-                    <span className="text-[10px] text-muted-foreground">Add currency</span>
-                  </div>
-                </motion.div>
-              )}
             </AnimatePresence>
           </div>
 
