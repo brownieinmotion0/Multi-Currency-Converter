@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+input[data-testid="input-amount"]::selection {
+  background: transparent;
+  color: inherit;
+}
+
+input[data-testid="input-amount"]::-moz-selection {
+  background: transparent;
+  color: inherit;
+}
+
 /* LIGHT MODE */
 :root {
   --button-outline: rgba(0,0,0, .10);

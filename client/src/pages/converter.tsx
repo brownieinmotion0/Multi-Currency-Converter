@@ -1,11 +1,11 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import type { CurrencyCode, ExchangeRates } from "@shared/schema";
 import { getCurrencyInfo, formatAmount } from "@/lib/currencies";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeftRight, RefreshCw, Moon, Sun, Calendar } from "lucide-react";
+import { ArrowLeftRight, RefreshCw, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/theme-provider";
 
@@ -13,35 +13,6 @@ interface ConverterProps {
   initialMain: CurrencyCode;
   initialSecondaries: CurrencyCode[];
   onReset: () => void;
-}
-
-const MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-function getTodayParts() {
-  const now = new Date();
-  return {
-    day: now.getDate(),
-    month: now.getMonth(),
-    year: now.getFullYear(),
-  };
-}
-
-function getDaysInMonth(month: number, year: number): number {
-  return new Date(year, month + 1, 0).getDate();
-}
-
-function formatDateParam(day: number, month: number, year: number): string {
-  const m = String(month + 1).padStart(2, "0");
-  const d = String(day).padStart(2, "0");
-  return `${year}-${m}-${d}`;
-}
-
-function isToday(day: number, month: number, year: number): boolean {
-  const t = getTodayParts();
-  return day === t.day && month === t.month && year === t.year;
 }
 
 export default function Converter({ initialMain, initialSecondaries, onReset }: ConverterProps) {
@@ -52,44 +23,26 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
   const { theme, toggleTheme } = useTheme();
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const today = getTodayParts();
-  const [selectedDay, setSelectedDay] = useState(today.day);
-  const [selectedMonth, setSelectedMonth] = useState(today.month);
-  const [selectedYear, setSelectedYear] = useState(today.year);
-
-  const selectedDateStr = formatDateParam(selectedDay, selectedMonth, selectedYear);
-  const viewingToday = isToday(selectedDay, selectedMonth, selectedYear);
-
-  const daysInSelectedMonth = getDaysInMonth(selectedMonth, selectedYear);
-  useEffect(() => {
-    if (selectedDay > daysInSelectedMonth) {
-      setSelectedDay(daysInSelectedMonth);
-    }
-  }, [selectedMonth, selectedYear, daysInSelectedMonth, selectedDay]);
-
-  const yearOptions = useMemo(() => {
-    const years: number[] = [];
-    for (let y = today.year; y >= 2000; y--) {
-      years.push(y);
-    }
-    return years;
-  }, [today.year]);
-
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus();
-      inputRef.current.select();
     }
   }, []);
 
-  const queryKeyDate = viewingToday ? undefined : selectedDateStr;
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (inputRef.current && e.target !== inputRef.current) {
+        inputRef.current.focus();
+      }
+    };
+    document.addEventListener("click", handleClick);
+    return () => document.removeEventListener("click", handleClick);
+  }, []);
+
   const { data: rates, isLoading, error } = useQuery<ExchangeRates>({
-    queryKey: ["/api/rates", mainCurrency, queryKeyDate],
+    queryKey: ["/api/rates", mainCurrency],
     queryFn: async () => {
-      const url = viewingToday
-        ? `/api/rates/${mainCurrency}`
-        : `/api/rates/${mainCurrency}?date=${selectedDateStr}`;
-      const res = await fetch(url);
+      const res = await fetch(`/api/rates/${mainCurrency}`);
       if (!res.ok) throw new Error("Failed to fetch rates");
       return res.json();
     },
@@ -149,13 +102,10 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
   const handleRefreshRates = async () => {
     setIsRefreshing(true);
     try {
-      const url = viewingToday
-        ? `/api/rates/${mainCurrency}?refresh=true`
-        : `/api/rates/${mainCurrency}?date=${selectedDateStr}`;
-      const res = await fetch(url);
+      const res = await fetch(`/api/rates/${mainCurrency}?refresh=true`);
       if (res.ok) {
         const freshRates = await res.json();
-        queryClient.setQueryData(["/api/rates", mainCurrency, queryKeyDate], freshRates);
+        queryClient.setQueryData(["/api/rates", mainCurrency], freshRates);
       }
     } finally {
       setIsRefreshing(false);
@@ -182,9 +132,6 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
   }
 
   const mainInfo = getCurrencyInfo(mainCurrency);
-
-  const todayDate = new Date();
-  const isFutureDate = new Date(selectedYear, selectedMonth, selectedDay) > todayDate;
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -255,73 +202,18 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => handleAmountChange(e.target.value)}
-                onFocus={(e) => e.target.select()}
-                className="w-52 h-12 pl-10 pr-4 rounded-md border border-border bg-background text-foreground text-lg font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all text-center"
+                className="w-52 h-12 pl-10 pr-4 rounded-md border-2 border-primary bg-background text-foreground text-lg font-medium focus:outline-none transition-all text-center select-none caret-transparent"
+                style={{ caretColor: "transparent" }}
                 placeholder="0.00"
               />
             </div>
-
-            <div className="flex items-center gap-3 mt-5">
-              <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-              <div className="flex items-center gap-1.5">
-                <select
-                  data-testid="select-day"
-                  value={selectedDay}
-                  onChange={(e) => setSelectedDay(parseInt(e.target.value))}
-                  className="bg-background border border-border rounded-md px-2 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary cursor-pointer appearance-none text-center min-w-[48px]"
-                >
-                  {Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>{String(d).padStart(2, "0")}</option>
-                  ))}
-                </select>
-                <select
-                  data-testid="select-month"
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-                  className="bg-background border border-border rounded-md px-2 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary cursor-pointer appearance-none text-center min-w-[52px]"
-                >
-                  {MONTHS.map((m, i) => (
-                    <option key={i} value={i}>{m}</option>
-                  ))}
-                </select>
-                <select
-                  data-testid="select-year"
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                  className="bg-background border border-border rounded-md px-2 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary cursor-pointer appearance-none text-center min-w-[60px]"
-                >
-                  {yearOptions.map((y) => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
-                </select>
-              </div>
-              {!viewingToday && (
-                <button
-                  data-testid="button-reset-date"
-                  className="text-[10px] text-primary font-medium cursor-pointer hover:underline"
-                  onClick={() => {
-                    const t = getTodayParts();
-                    setSelectedDay(t.day);
-                    setSelectedMonth(t.month);
-                    setSelectedYear(t.year);
-                  }}
-                >
-                  Today
-                </button>
-              )}
-            </div>
-            {isFutureDate && (
-              <p className="text-[10px] text-destructive mt-2">
-                Future dates are not available
-              </p>
-            )}
           </div>
 
           <div className="flex items-center justify-center mb-6">
             <div className="flex items-center gap-2">
               <ArrowLeftRight className="w-3.5 h-3.5 text-muted-foreground" />
               <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                {viewingToday ? "Converted to" : `Rates on ${selectedDateStr}`}
+                Converted to
               </span>
             </div>
           </div>
@@ -357,10 +249,8 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
                     <div className="mt-2 text-center min-w-[90px]">
                       {isLoading ? (
                         <Skeleton className="h-4 w-16 mx-auto" />
-                      ) : error || isFutureDate ? (
-                        <span className="text-[11px] text-destructive">
-                          {isFutureDate ? "—" : "Error"}
-                        </span>
+                      ) : error ? (
+                        <span className="text-[11px] text-destructive">Error</span>
                       ) : !hasRate ? (
                         <span className="text-[11px] text-muted-foreground">N/A</span>
                       ) : (
@@ -386,7 +276,7 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
             </div>
           )}
 
-          {error && !isFutureDate && (
+          {error && (
             <div className="flex items-center justify-center mt-8">
               <div className="bg-destructive/10 text-destructive text-xs px-4 py-2 rounded-md" data-testid="text-error">
                 Failed to load exchange rates. Please try again later.
