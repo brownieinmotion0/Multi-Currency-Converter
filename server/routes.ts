@@ -10,112 +10,85 @@ interface CachedRates {
 
 const ratesCache: Map<string, CachedRates> = new Map();
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
-function isCacheValid(cached: CachedRates | undefined): boolean {
-  if (!cached) return false;
-  return Date.now() - cached.fetchedAt < CACHE_TTL_MS;
-}
-
 const SUPPORTED_CURRENCIES = ["USD", "GBP", "EUR", "JPY", "CAD", "AED", "SGD", "PKR"];
 
-async function fetchFromApyHub(base: string): Promise<Record<string, number> | null> {
-  const apiKey = process.env.APYHUB_API_KEY;
-  if (!apiKey) return null;
+const refreshCounts: Map<string, number> = new Map();
+const MAX_REFRESHES = 3;
 
-  const targets = SUPPORTED_CURRENCIES.filter((c) => c !== base).map((c) => c.toLowerCase());
+async function fetchRatesFromAPI(base: string): Promise<CachedRates> {
+  const apiKey = process.env.EXCHANGERATE_API_KEY;
+  if (!apiKey) {
+    throw new Error("EXCHANGERATE_API_KEY is not configured");
+  }
 
-  try {
-    const response = await fetch("https://api.apyhub.com/data/convert/currency/multiple", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "apy-token": apiKey,
-      },
-      body: JSON.stringify({
-        source: base.toLowerCase(),
-        targets,
-      }),
-    });
+  const response = await fetch(`https://v6.exchangerate-api.com/v6/${apiKey}/latest/${base}`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch exchange rates: ${response.statusText}`);
+  }
 
-    if (!response.ok) {
-      console.log(`ApyHub returned ${response.status}: ${response.statusText}`);
-      return null;
+  const data = await response.json();
+
+  if (data.result !== "success") {
+    throw new Error(`API error: ${data["error-type"] || "unknown"}`);
+  }
+
+  const filteredRates: Record<string, number> = {};
+  for (const code of SUPPORTED_CURRENCIES) {
+    if (data.conversion_rates[code] !== undefined) {
+      filteredRates[code] = data.conversion_rates[code];
     }
-
-    const data = await response.json();
-    const rates: Record<string, number> = {};
-    rates[base] = 1;
-
-    const prefix = base.toLowerCase() + "_";
-    for (const [key, value] of Object.entries(data)) {
-      if (key.startsWith(prefix) && typeof value === "number") {
-        const targetCode = key.slice(prefix.length).toUpperCase();
-        if (SUPPORTED_CURRENCIES.includes(targetCode)) {
-          rates[targetCode] = value;
-        }
-      }
-    }
-
-    return rates;
-  } catch (err: any) {
-    console.log(`ApyHub error: ${err.message}`);
-    return null;
-  }
-}
-
-async function fetchFromFallback(base: string): Promise<Record<string, number> | null> {
-  try {
-    const response = await fetch(`https://open.er-api.com/v6/latest/${base}`);
-    if (!response.ok) return null;
-
-    const data = await response.json();
-    const rates: Record<string, number> = {};
-    for (const code of SUPPORTED_CURRENCIES) {
-      if (data.rates[code] !== undefined) {
-        rates[code] = data.rates[code];
-      }
-    }
-    return rates;
-  } catch (err: any) {
-    console.log(`Fallback API error: ${err.message}`);
-    return null;
-  }
-}
-
-async function fetchLatestRates(base: string, forceRefresh: boolean = false): Promise<CachedRates> {
-  const cacheKey = `latest:${base}`;
-  const cached = ratesCache.get(cacheKey);
-  if (cached && !forceRefresh && isCacheValid(cached)) {
-    return cached;
-  }
-
-  let rates = await fetchFromApyHub(base);
-
-  if (!rates) {
-    rates = await fetchFromFallback(base);
-  }
-
-  if (!rates) {
-    if (cached) return cached;
-    throw new Error("All exchange rate APIs unavailable");
   }
 
   const result: CachedRates = {
     base,
-    rates,
+    rates: filteredRates,
     lastUpdated: new Date().toISOString(),
     fetchedAt: Date.now(),
   };
 
-  ratesCache.set(cacheKey, result);
+  ratesCache.set(base, result);
   return result;
+}
+
+async function fetchAllBaseRates(): Promise<void> {
+  console.log(`[${new Date().toISOString()}] Auto-fetching rates for all base currencies...`);
+  for (const base of SUPPORTED_CURRENCIES) {
+    try {
+      await fetchRatesFromAPI(base);
+      console.log(`  Fetched rates for ${base}`);
+    } catch (err: any) {
+      console.error(`  Failed to fetch rates for ${base}: ${err.message}`);
+    }
+  }
+  refreshCounts.clear();
+  console.log(`[${new Date().toISOString()}] Auto-fetch complete. Refresh counts reset.`);
+}
+
+function scheduleMidnightGMT(): void {
+  const now = new Date();
+  const nextMidnight = new Date(Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0, 0, 0, 0
+  ));
+  const msUntilMidnight = nextMidnight.getTime() - now.getTime();
+
+  console.log(`Next auto-fetch scheduled at ${nextMidnight.toISOString()} (in ${Math.round(msUntilMidnight / 60000)} minutes)`);
+
+  setTimeout(async () => {
+    await fetchAllBaseRates();
+    setInterval(fetchAllBaseRates, 24 * 60 * 60 * 1000);
+  }, msUntilMidnight);
 }
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  await fetchAllBaseRates();
+  scheduleMidnightGMT();
+
   app.get("/api/rates/:base", async (req, res) => {
     try {
       const base = req.params.base.toUpperCase();
@@ -125,7 +98,39 @@ export async function registerRoutes(
       }
 
       const forceRefresh = req.query.refresh === "true";
-      const rates = await fetchLatestRates(base, forceRefresh);
+
+      if (forceRefresh) {
+        const sessionId = req.query.sessionId as string || "default";
+        const countKey = `${sessionId}:${base}`;
+        const currentCount = refreshCounts.get(countKey) || 0;
+
+        if (currentCount >= MAX_REFRESHES) {
+          return res.status(429).json({
+            message: "Refresh limit reached. Rates will auto-update at 12:00 AM GMT.",
+            refreshesRemaining: 0,
+          });
+        }
+
+        try {
+          const rates = await fetchRatesFromAPI(base);
+          refreshCounts.set(countKey, currentCount + 1);
+          return res.json({
+            ...rates,
+            refreshesRemaining: MAX_REFRESHES - (currentCount + 1),
+          });
+        } catch (error: any) {
+          const cached = ratesCache.get(base);
+          if (cached) return res.json({ ...cached, refreshesRemaining: MAX_REFRESHES - currentCount });
+          throw error;
+        }
+      }
+
+      const cached = ratesCache.get(base);
+      if (cached) {
+        return res.json(cached);
+      }
+
+      const rates = await fetchRatesFromAPI(base);
       return res.json(rates);
     } catch (error: any) {
       console.error("Error fetching rates:", error.message);

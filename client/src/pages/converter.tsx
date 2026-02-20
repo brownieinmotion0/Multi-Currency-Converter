@@ -15,13 +15,33 @@ interface ConverterProps {
   onReset: () => void;
 }
 
+interface RatesResponse extends ExchangeRates {
+  refreshesRemaining?: number;
+}
+
 export default function Converter({ initialMain, initialSecondaries, onReset }: ConverterProps) {
   const [mainCurrency, setMainCurrency] = useState<CurrencyCode>(initialMain);
   const [secondaries, setSecondaries] = useState<CurrencyCode[]>([...initialSecondaries].sort());
   const [amount, setAmount] = useState<string>("1");
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshLimitHit, setRefreshLimitHit] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [sessionId] = useState(() => {
+    const stored = sessionStorage.getItem("converter_session_id");
+    if (stored) return stored;
+    const id = Math.random().toString(36).slice(2);
+    sessionStorage.setItem("converter_session_id", id);
+    return id;
+  });
+  const [refreshesLeft, setRefreshesLeft] = useState<number>(() => {
+    const stored = sessionStorage.getItem("converter_refreshes_left");
+    return stored !== null ? parseInt(stored, 10) : 3;
+  });
+
+  useEffect(() => {
+    sessionStorage.setItem("converter_refreshes_left", String(refreshesLeft));
+  }, [refreshesLeft]);
 
   useEffect(() => {
     if (inputRef.current) {
@@ -40,15 +60,17 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
     return () => document.removeEventListener("click", handleClick);
   }, []);
 
-  const { data: rates, isLoading, error } = useQuery<ExchangeRates>({
+  const { data: rates, isLoading, error } = useQuery<RatesResponse>({
     queryKey: ["/api/rates", mainCurrency],
     queryFn: async () => {
       const res = await fetch(`/api/rates/${mainCurrency}`);
       if (!res.ok) throw new Error("Failed to fetch rates");
       return res.json();
     },
-    staleTime: 0,
-    refetchOnMount: "always",
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const rawAmount = amount.replace(/,/g, "");
@@ -98,15 +120,36 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
       const formatted = convertedAmount.toFixed(2);
       setAmount(formatInputValue(formatted));
     }
+
+    setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.select();
+      }
+    }, 50);
   };
 
   const handleRefreshRates = async () => {
+    if (refreshesLeft <= 0) {
+      setRefreshLimitHit(true);
+      return;
+    }
+
     setIsRefreshing(true);
+    setRefreshLimitHit(false);
     try {
-      const res = await fetch(`/api/rates/${mainCurrency}?refresh=true`);
+      const res = await fetch(`/api/rates/${mainCurrency}?refresh=true&sessionId=${sessionId}`);
+      if (res.status === 429) {
+        setRefreshLimitHit(true);
+        setRefreshesLeft(0);
+        return;
+      }
       if (res.ok) {
-        const freshRates = await res.json();
+        const freshRates: RatesResponse = await res.json();
         queryClient.setQueryData(["/api/rates", mainCurrency], freshRates);
+        if (freshRates.refreshesRemaining !== undefined) {
+          setRefreshesLeft(freshRates.refreshesRemaining);
+        }
       }
     } finally {
       setIsRefreshing(false);
@@ -160,10 +203,10 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
               <div className="flex items-center gap-1.5">
                 <button
                   data-testid="button-refresh-rates"
-                  className="cursor-pointer text-muted-foreground transition-colors"
+                  className={`cursor-pointer transition-colors ${refreshesLeft <= 0 ? "text-muted-foreground/40" : "text-muted-foreground"}`}
                   onClick={handleRefreshRates}
-                  disabled={isRefreshing}
-                  title="Refresh rates"
+                  disabled={isRefreshing || refreshesLeft <= 0}
+                  title={refreshesLeft <= 0 ? "Refresh limit reached" : `Refresh rates (${refreshesLeft} left)`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
                 </button>
@@ -209,6 +252,14 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
               />
             </div>
           </div>
+
+          {refreshLimitHit && (
+            <div className="flex items-center justify-center mb-4">
+              <div className="bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs px-4 py-2 rounded-md" data-testid="text-refresh-limit">
+                Refresh limit reached. Rates will auto-update at 12:00 AM GMT.
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-center mb-6">
             <div className="flex items-center gap-2">
