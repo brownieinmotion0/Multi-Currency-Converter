@@ -2,19 +2,25 @@ import { useState, useCallback } from "react";
 import type { CurrencyCode, ExchangeRates } from "@shared/schema";
 import { getCurrencyInfo, formatAmount } from "@/lib/currencies";
 import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeftRight, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, RefreshCw, Moon, Sun } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useTheme } from "@/components/theme-provider";
 
 interface ConverterProps {
   initialMain: CurrencyCode;
   initialSecondaries: CurrencyCode[];
+  onReset: () => void;
 }
 
-export default function Converter({ initialMain, initialSecondaries }: ConverterProps) {
+export default function Converter({ initialMain, initialSecondaries, onReset }: ConverterProps) {
   const [mainCurrency, setMainCurrency] = useState<CurrencyCode>(initialMain);
   const [secondaries, setSecondaries] = useState<CurrencyCode[]>(initialSecondaries);
   const [amount, setAmount] = useState<string>("1");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { theme, toggleTheme } = useTheme();
 
   const { data: rates, isLoading, error } = useQuery<ExchangeRates>({
     queryKey: ["/api/rates", mainCurrency],
@@ -69,20 +75,78 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
     }
   };
 
+  const handleRefreshRates = async () => {
+    setIsRefreshing(true);
+    try {
+      const res = await fetch(`/api/rates/${mainCurrency}?refresh=true`);
+      if (res.ok) {
+        const freshRates = await res.json();
+        queryClient.setQueryData(["/api/rates", mainCurrency], freshRates);
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  function formatLastUpdated(dateStr: string): string {
+    try {
+      const d = new Date(dateStr);
+      const options: Intl.DateTimeFormatOptions = {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "GMT",
+        hour12: true,
+      };
+      return d.toLocaleString("en-GB", options) + " GMT";
+    } catch {
+      return dateStr;
+    }
+  }
+
   const mainInfo = getCurrencyInfo(mainCurrency);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b border-border/50 px-6 py-4">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-2">
-          <h1 className="text-lg font-semibold tracking-tight text-foreground" data-testid="text-converter-title">
-            Currency Converter
-          </h1>
-          {rates && (
-            <span className="text-[11px] text-muted-foreground" data-testid="text-last-updated">
-              Rates updated: {new Date(rates.lastUpdated).toLocaleDateString()}
-            </span>
-          )}
+          <button
+            data-testid="button-back-splash"
+            className="cursor-pointer"
+            onClick={onReset}
+          >
+            <h1 className="text-lg font-semibold tracking-tight text-foreground" data-testid="text-converter-title">
+              Currency Converter
+            </h1>
+          </button>
+          <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={toggleTheme}
+              data-testid="button-theme-toggle"
+            >
+              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </Button>
+            {rates && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  data-testid="button-refresh-rates"
+                  className="cursor-pointer text-muted-foreground transition-colors"
+                  onClick={handleRefreshRates}
+                  disabled={isRefreshing}
+                  title="Refresh rates"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+                </button>
+                <span className="text-[11px] text-muted-foreground" data-testid="text-last-updated">
+                  Rates updated: {formatLastUpdated(rates.lastUpdated)}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

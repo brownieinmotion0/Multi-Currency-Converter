@@ -1,12 +1,17 @@
 import type { CurrencyCode } from "@shared/schema";
 import { CURRENCIES } from "@/lib/currencies";
 import { motion } from "framer-motion";
+import { Moon, Sun } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useTheme } from "@/components/theme-provider";
 
 interface SplashScreenProps {
   onComplete: (main: CurrencyCode, secondaries: CurrencyCode[]) => void;
 }
 
 export default function SplashScreen({ onComplete }: SplashScreenProps) {
+  const { theme, toggleTheme } = useTheme();
+
   const handleSelect = (code: CurrencyCode) => {
     const secondaries = CURRENCIES
       .filter((c) => c.code !== code)
@@ -15,7 +20,18 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 relative">
+      <div className="absolute top-4 right-4">
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={toggleTheme}
+          data-testid="button-theme-toggle-splash"
+        >
+          {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </Button>
+      </div>
+
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}

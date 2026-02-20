@@ -31,9 +31,9 @@ function shouldRefreshCache(cached: CachedRates | undefined): boolean {
   return false;
 }
 
-async function fetchRates(base: string): Promise<CachedRates> {
+async function fetchRates(base: string, forceRefresh: boolean = false): Promise<CachedRates> {
   const cached = ratesCache.get(base);
-  if (cached && !shouldRefreshCache(cached)) {
+  if (cached && !forceRefresh && !shouldRefreshCache(cached)) {
     return cached;
   }
 
@@ -77,7 +77,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: `Unsupported currency: ${base}` });
       }
 
-      const rates = await fetchRates(base);
+      const forceRefresh = req.query.refresh === "true";
+      const rates = await fetchRates(base, forceRefresh);
       return res.json(rates);
     } catch (error: any) {
       console.error("Error fetching rates:", error.message);
