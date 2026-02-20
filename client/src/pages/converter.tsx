@@ -219,9 +219,9 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center px-4 pt-12 pb-8">
+      <main className="flex-1 flex flex-col items-center px-4 pt-6 sm:pt-12 pb-8">
         <div className="w-full max-w-4xl">
-          <div className="flex flex-col items-center mb-12">
+          <div className="flex flex-col items-center mb-8 sm:mb-12">
             <div
               className="w-24 h-24 rounded-full border-2 border-primary bg-background flex flex-col items-center justify-center"
               data-testid="bubble-main"
@@ -270,7 +270,7 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
             </div>
           </div>
 
-          <div className="flex justify-center gap-6 overflow-x-auto pb-2">
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-6 justify-items-center pb-2">
             <AnimatePresence mode="popLayout">
               {secondaries.map((code) => {
                 const info = getCurrencyInfo(code);
