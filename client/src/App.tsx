@@ -1,27 +1,34 @@
-import { Switch, Route } from "wouter";
+import { useState } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/not-found";
-
-function Router() {
-  return (
-    <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
-      <Route component={NotFound} />
-    </Switch>
-  );
-}
+import SplashScreen from "@/pages/splash-screen";
+import Converter from "@/pages/converter";
+import type { CurrencyCode } from "@shared/schema";
 
 function App() {
+  const [setup, setSetup] = useState<{
+    main: CurrencyCode;
+    secondaries: CurrencyCode[];
+  } | null>(null);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <Router />
+        {setup ? (
+          <Converter
+            initialMain={setup.main}
+            initialSecondaries={setup.secondaries}
+          />
+        ) : (
+          <SplashScreen
+            onComplete={(main, secondaries) =>
+              setSetup({ main, secondaries })
+            }
+          />
+        )}
       </TooltipProvider>
     </QueryClientProvider>
   );
