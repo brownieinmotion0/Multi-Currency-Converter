@@ -86,7 +86,7 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  await fetchAllBaseRates();
+  fetchAllBaseRates().catch((err) => console.error("Initial rate fetch failed:", err));
   scheduleMidnightGMT();
 
   app.get("/api/rates/:base", async (req, res) => {
@@ -130,8 +130,12 @@ export async function registerRoutes(
         return res.json(cached);
       }
 
-      const rates = await fetchRatesFromAPI(base);
-      return res.json(rates);
+      try {
+        const rates = await fetchRatesFromAPI(base);
+        return res.json(rates);
+      } catch (err: any) {
+        return res.status(503).json({ message: "Rates are still loading. Please try again in a moment." });
+      }
     } catch (error: any) {
       console.error("Error fetching rates:", error.message);
       return res.status(500).json({ message: "Failed to fetch exchange rates" });
