@@ -19,6 +19,70 @@ function isCacheValid(cached: CachedRates | undefined): boolean {
 
 const SUPPORTED_CURRENCIES = ["USD", "GBP", "EUR", "JPY", "CAD", "AED", "SGD", "PKR"];
 
+async function fetchFromApyHub(base: string): Promise<Record<string, number> | null> {
+  const apiKey = process.env.APYHUB_API_KEY;
+  if (!apiKey) return null;
+
+  const targets = SUPPORTED_CURRENCIES.filter((c) => c !== base).map((c) => c.toLowerCase());
+
+  try {
+    const response = await fetch("https://api.apyhub.com/data/convert/currency/multiple", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apy-token": apiKey,
+      },
+      body: JSON.stringify({
+        source: base.toLowerCase(),
+        targets,
+      }),
+    });
+
+    if (!response.ok) {
+      console.log(`ApyHub returned ${response.status}: ${response.statusText}`);
+      return null;
+    }
+
+    const data = await response.json();
+    const rates: Record<string, number> = {};
+    rates[base] = 1;
+
+    const prefix = base.toLowerCase() + "_";
+    for (const [key, value] of Object.entries(data)) {
+      if (key.startsWith(prefix) && typeof value === "number") {
+        const targetCode = key.slice(prefix.length).toUpperCase();
+        if (SUPPORTED_CURRENCIES.includes(targetCode)) {
+          rates[targetCode] = value;
+        }
+      }
+    }
+
+    return rates;
+  } catch (err: any) {
+    console.log(`ApyHub error: ${err.message}`);
+    return null;
+  }
+}
+
+async function fetchFromFallback(base: string): Promise<Record<string, number> | null> {
+  try {
+    const response = await fetch(`https://open.er-api.com/v6/latest/${base}`);
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    const rates: Record<string, number> = {};
+    for (const code of SUPPORTED_CURRENCIES) {
+      if (data.rates[code] !== undefined) {
+        rates[code] = data.rates[code];
+      }
+    }
+    return rates;
+  } catch (err: any) {
+    console.log(`Fallback API error: ${err.message}`);
+    return null;
+  }
+}
+
 async function fetchLatestRates(base: string, forceRefresh: boolean = false): Promise<CachedRates> {
   const cacheKey = `latest:${base}`;
   const cached = ratesCache.get(cacheKey);
@@ -26,48 +90,20 @@ async function fetchLatestRates(base: string, forceRefresh: boolean = false): Pr
     return cached;
   }
 
-  const apiKey = process.env.APYHUB_API_KEY;
-  if (!apiKey) {
-    throw new Error("APYHUB_API_KEY is not configured");
+  let rates = await fetchFromApyHub(base);
+
+  if (!rates) {
+    rates = await fetchFromFallback(base);
   }
 
-  const targets = SUPPORTED_CURRENCIES.filter((c) => c !== base).map((c) => c.toLowerCase());
-
-  const response = await fetch("https://api.apyhub.com/data/convert/currency/multiple", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "apy-token": apiKey,
-    },
-    body: JSON.stringify({
-      source: base.toLowerCase(),
-      targets,
-    }),
-  });
-
-  if (!response.ok) {
+  if (!rates) {
     if (cached) return cached;
-    throw new Error(`Failed to fetch exchange rates: ${response.statusText}`);
-  }
-
-  const data = await response.json();
-
-  const filteredRates: Record<string, number> = {};
-  filteredRates[base] = 1;
-
-  const prefix = base.toLowerCase() + "_";
-  for (const [key, value] of Object.entries(data)) {
-    if (key.startsWith(prefix) && typeof value === "number") {
-      const targetCode = key.slice(prefix.length).toUpperCase();
-      if (SUPPORTED_CURRENCIES.includes(targetCode)) {
-        filteredRates[targetCode] = value;
-      }
-    }
+    throw new Error("All exchange rate APIs unavailable");
   }
 
   const result: CachedRates = {
     base,
-    rates: filteredRates,
+    rates,
     lastUpdated: new Date().toISOString(),
     fetchedAt: Date.now(),
   };

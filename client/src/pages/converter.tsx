@@ -26,6 +26,7 @@ export default function Converter({ initialMain, initialSecondaries, onReset }: 
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus();
+      inputRef.current.select();
     }
   }, []);
 
