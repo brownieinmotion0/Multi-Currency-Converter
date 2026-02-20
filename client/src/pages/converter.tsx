@@ -22,7 +22,8 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
     staleTime: 1000 * 60 * 60,
   });
 
-  const parsedAmount = parseFloat(amount) || 0;
+  const rawAmount = amount.replace(/,/g, "");
+  const parsedAmount = parseFloat(rawAmount) || 0;
 
   const getConvertedAmount = useCallback(
     (targetCode: CurrencyCode): number => {
@@ -31,6 +32,15 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
     },
     [rates, parsedAmount]
   );
+
+  function formatInputValue(raw: string): string {
+    const parts = raw.split(".");
+    const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    if (parts.length === 2) {
+      return `${intPart}.${parts[1]}`;
+    }
+    return intPart;
+  }
 
   const handleAmountChange = (value: string) => {
     const cleaned = value.replace(/[^0-9.]/g, "");
@@ -41,7 +51,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
     const numVal = parseFloat(cleaned);
     if (numVal > 10_000_000_000_000) return;
 
-    setAmount(cleaned);
+    setAmount(formatInputValue(cleaned));
   };
 
   const handleSwap = (secondaryCode: CurrencyCode) => {
@@ -55,7 +65,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
 
     if (convertedAmount > 0) {
       const formatted = convertedAmount.toFixed(2);
-      setAmount(formatted || "0");
+      setAmount(formatInputValue(formatted));
     }
   };
 
@@ -117,7 +127,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-6">
+          <div className="flex justify-center gap-6 overflow-x-auto pb-2">
             <AnimatePresence mode="popLayout">
               {secondaries.map((code) => {
                 const info = getCurrencyInfo(code);

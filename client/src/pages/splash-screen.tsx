@@ -31,7 +31,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 max-w-xs mx-auto">
+        <div className="grid grid-cols-4 gap-4 mx-auto">
           {CURRENCIES.map((currency) => (
             <motion.button
               key={currency.code}
