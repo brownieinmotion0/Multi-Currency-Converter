@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import type { CurrencyCode, ExchangeRates } from "@shared/schema";
 import { CURRENCIES, getCurrencyInfo, formatAmount } from "@/lib/currencies";
 import { useQuery } from "@tanstack/react-query";
@@ -42,7 +42,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
     const cleaned = value.replace(/[^0-9.]/g, "");
     const parts = cleaned.split(".");
     if (parts.length > 2) return;
-    if (parts[1] && parts[1].length > 4) return;
+    if (parts[1] && parts[1].length > 2) return;
 
     const numVal = parseFloat(cleaned);
     if (numVal > 10_000_000_000_000) return;
@@ -62,7 +62,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
     if (convertedAmount > 0) {
       const formatted = secondaryCode === "JPY"
         ? Math.round(convertedAmount).toString()
-        : convertedAmount.toFixed(4).replace(/\.?0+$/, "");
+        : convertedAmount.toFixed(2);
       setAmount(formatted || "0");
     }
   };
@@ -100,40 +100,33 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
 
       <main className="flex-1 flex flex-col items-center px-4 pt-12 pb-8">
         <div className="w-full max-w-4xl">
-          <div className="flex items-center justify-center gap-5 mb-12">
-            <div className="flex flex-col items-center">
-              <div
-                className="w-24 h-24 rounded-full border-2 border-primary bg-background flex flex-col items-center justify-center"
-                data-testid="bubble-main"
-              >
-                <span className="text-3xl leading-none mb-1">{mainInfo.flag}</span>
-                <span className="text-xs font-bold text-foreground tracking-wider">
-                  {mainCurrency}
-                </span>
-              </div>
-              <span className="text-[10px] text-muted-foreground mt-2 font-medium">
-                {mainInfo.name}
+          <div className="flex flex-col items-center mb-12">
+            <div
+              className="w-24 h-24 rounded-full border-2 border-primary bg-background flex flex-col items-center justify-center"
+              data-testid="bubble-main"
+            >
+              <span className="text-3xl leading-none mb-1">{mainInfo.flag}</span>
+              <span className="text-xs font-bold text-foreground tracking-wider">
+                {mainCurrency}
               </span>
             </div>
+            <span className="text-[10px] text-muted-foreground mt-2 font-medium mb-3">
+              {mainInfo.name}
+            </span>
 
-            <div className="flex flex-col items-start gap-1">
-              <label className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">
-                Amount
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-medium">
-                  {mainInfo.symbol}
-                </span>
-                <input
-                  data-testid="input-amount"
-                  type="text"
-                  inputMode="decimal"
-                  value={amount}
-                  onChange={(e) => handleAmountChange(e.target.value)}
-                  className="w-52 h-12 pl-10 pr-4 rounded-md border border-border bg-background text-foreground text-lg font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
-                  placeholder="0.00"
-                />
-              </div>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-medium">
+                {mainInfo.symbol}
+              </span>
+              <input
+                data-testid="input-amount"
+                type="text"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => handleAmountChange(e.target.value)}
+                className="w-52 h-12 pl-10 pr-4 rounded-md border border-border bg-background text-foreground text-lg font-medium focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all text-center"
+                placeholder="0.00"
+              />
             </div>
           </div>
 
@@ -164,7 +157,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
                     <div className="relative">
                       <button
                         data-testid={`button-remove-${code}`}
-                        className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
+                        className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-foreground text-background flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleRemove(code);
@@ -175,18 +168,18 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
 
                       <button
                         data-testid={`bubble-secondary-${code}`}
-                        className="w-18 h-18 rounded-full border-2 border-border bg-background flex flex-col items-center justify-center cursor-pointer transition-all duration-200 hover-elevate active-elevate-2"
+                        className="w-24 h-24 rounded-full border-2 border-border bg-background flex flex-col items-center justify-center cursor-pointer transition-all duration-200 hover-elevate active-elevate-2"
                         onClick={() => handleSwap(code)}
                         title={`Make ${code} the main currency`}
                       >
-                        <span className="text-2xl leading-none mb-0.5">{info.flag}</span>
-                        <span className="text-[10px] font-bold text-foreground tracking-wider">
+                        <span className="text-3xl leading-none mb-1">{info.flag}</span>
+                        <span className="text-xs font-bold text-foreground tracking-wider">
                           {code}
                         </span>
                       </button>
                     </div>
 
-                    <div className="mt-2 text-center min-w-[80px]">
+                    <div className="mt-2 text-center min-w-[90px]">
                       {isLoading ? (
                         <Skeleton className="h-4 w-16 mx-auto" />
                       ) : error ? (
@@ -215,7 +208,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
                     <PopoverTrigger asChild>
                       <button
                         data-testid="button-add-currency"
-                        className="w-18 h-18 rounded-full border-2 border-dashed border-muted-foreground/30 bg-muted/20 flex items-center justify-center cursor-pointer transition-all duration-200 hover-elevate"
+                        className="w-24 h-24 rounded-full border-2 border-dashed border-muted-foreground/30 bg-muted/20 flex items-center justify-center cursor-pointer transition-all duration-200 hover-elevate"
                       >
                         <Plus className="w-5 h-5 text-muted-foreground/50" />
                       </button>
@@ -239,7 +232,7 @@ export default function Converter({ initialMain, initialSecondaries }: Converter
                       </div>
                     </PopoverContent>
                   </Popover>
-                  <div className="mt-2 text-center min-w-[80px]">
+                  <div className="mt-2 text-center min-w-[90px]">
                     <span className="text-[10px] text-muted-foreground">Add currency</span>
                   </div>
                 </motion.div>
